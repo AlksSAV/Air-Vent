@@ -1,10 +1,10 @@
 #include "sensors.h"
 #include "config.h"
 #include "humidity.h"
+#include "bmp280.h"
 #include <DHT.h>
 #include <DallasTemperature.h>
 #include <OneWire.h>
-#include <Adafruit_BMP280.h>
 #include <Wire.h>
 #include <math.h>
 #include <string.h>
@@ -17,8 +17,6 @@ static DHT dht_in(PIN_DHT_IN, DHT22);
 // DallasTemperature построена поверх OneWire и требует указатель на шину.
 static OneWire floor_bus(PIN_FLOOR);
 static DallasTemperature floor_sensor(&floor_bus);
-
-static Adafruit_BMP280 baro;
 
 static SensorData s_out;
 static SensorData s_in;
@@ -59,10 +57,10 @@ void sensors_init() {
   dht_out.begin();
   dht_in.begin();
 
-  // baro.begin() поднимает и шину Wire. Отказ барометра не блокирует остальное:
+  // bmp280_begin() поднимает и шину Wire. Отказ барометра не блокирует остальное:
   // влагосодержание тогда считается по AMBIENT_HPA, а попытка опознать
   // микросхему повторяется в update_baro().
-  s_baro_ready = baro.begin(BARO_I2C_ADDRESS);
+  s_baro_ready = bmp280_begin(BARO_I2C_ADDRESS);
 
   // Default Wire timeout is disabled (twi_timeout_us = 0): a stuck SDA line
   // would spin twi_writeTo() forever, loop() would stop and the fan relay
@@ -166,15 +164,14 @@ static void update_baro(unsigned long now) {
   s_baro.last_read_ms = now;
 
   if (!s_baro_ready) {
-    s_baro_ready = baro.begin(BARO_I2C_ADDRESS);
+    s_baro_ready = bmp280_begin(BARO_I2C_ADDRESS);
     if (!s_baro_ready) {
       s_baro.valid = false;
       return;
     }
   }
 
-  // readPressure() отдаёт паскали.
-  float pressure_hpa = baro.readPressure() / 100.0f;
+  float pressure_hpa = bmp280_read_pressure_hpa();
   bool plausible = isfinite(pressure_hpa) && pressure_hpa >= BARO_MIN_HPA &&
                    pressure_hpa <= BARO_MAX_HPA;
 
